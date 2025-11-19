@@ -91,6 +91,7 @@ def launch_participant_network(
         el_cl_data = el_cl_genesis_data_generator.generate_el_cl_genesis_data(
             plan,
             ethereum_genesis_generator_image,
+            args_with_right_defaults.ethereum_genesis_generator_params,
             el_cl_genesis_config_template,
             el_cl_genesis_additional_contracts_template,
             final_genesis_timestamp,
@@ -473,6 +474,7 @@ def launch_participant_network(
             image=participant.vc_image,
             global_log_level=args_with_right_defaults.global_log_level,
             cl_context=get_cl_context_with_blobber_url(cl_context),
+            all_cl_contexts=all_cl_contexts,
             el_context=el_context,
             remote_signer_context=remote_signer_context,
             full_name=full_name,
@@ -602,5 +604,6 @@ def launch_participant_network(
         el_cl_data.genesis_validators_root,
         el_cl_data.files_artifact_uuid,
         network_id,
-        el_cl_data.osaka_time,
+        el_cl_data.shadowfork_times.get("osaka_time", ""),
+        el_cl_data.shadowfork_block_height,
     )

@@ -169,12 +169,12 @@ participants:
     # The Docker image that should be used for the EL client; leave blank to use the default for the client type
     # Defaults by client:
     # - geth: ethereum/client-go:latest
-    # - erigon: ethpandaops/erigon:main
-    # - nethermind: nethermind/nethermind:latest
-    # - besu: hyperledger/besu:develop
+    # - erigon: erigontech/erigon:latest
+    # - nethermind: ethpandaops/nethermind:master
+    # - besu: hyperledger/besu:latest
     # - reth: ghcr.io/paradigmxyz/reth
     # - ethereumjs: ethpandaops/ethereumjs:master
-    # - nimbus-eth1: ethpandaops/nimbus-eth1:master
+    # - nimbus-eth1: statusim/nimbus-eth1:master
     # - ethrex: ghcr.io/lambdaclass/ethrex:latest
     el_image: ""
 
@@ -233,11 +233,11 @@ participants:
 
     # The Docker image that should be used for the CL client; leave blank to use the default for the client type
     # Defaults by client:
-    # - lighthouse: sigp/lighthouse:latest
-    # - teku: consensys/teku:latest
+    # - lighthouse: ethpandaops/lighthouse:unstable
+    # - teku: ethpandaops/teku:master
     # - nimbus: statusim/nimbus-eth2:multiarch-latest
-    # - prysm: gcr.io/offchainlabs/prysm/beacon-chain:latest
-    # - lodestar: chainsafe/lodestar:next
+    # - prysm: ethpandaops/prysm-beacon-chain:develop
+    # - lodestar: chainsafe/lodestar:latest
     # - grandine: sifrai/grandine:stable
     cl_image: ""
 
@@ -312,9 +312,9 @@ participants:
     # - lighthouse: sigp/lighthouse:latest
     # - lodestar: chainsafe/lodestar:latest
     # - nimbus: statusim/nimbus-validator-client:multiarch-latest
-    # - prysm: gcr.io/offchainlabs/prysm/validator:latest
-    # - teku: consensys/teku:latest
-    # - vero: ghcr.io/serenita-org/vero:master
+    # - prysm: ethpandaops/prysm-validator:develop
+    # - teku: ethpandaops/teku:master
+    # - vero: ghcr.io/serenita-org/vero:latest
     vc_image: ""
 
     # The log level string that this participant's validator client should log at
@@ -360,6 +360,10 @@ participants:
     vc_max_cpu: 0
     vc_min_mem: 0
     vc_max_mem: 0
+
+    # A list of indices of the beacon nodes that the validator client should connect to
+    # Defaults to null
+    vc_beacon_node_indices: null
 
     # Count of the number of validators you want to run for a given participant
     # Default to null, which means that the number of validators will be using the
@@ -486,6 +490,10 @@ participants:
     # Defaults null and then set to default global keymanager_enabled (false)
     keymanager_enabled: null
 
+    # Per-participant override for checkpoint sync. If set, this will override the global checkpoint_sync_enabled flag for this participant.
+    # Defaults to null (uses global checkpoint_sync_enabled setting)
+    checkpoint_sync_enabled: null
+
 # Participants matrix creates a participant for each combination of EL, CL and VC clients
 # Each EL/CL/VC item can provide the same parameters as a standard participant
 participants_matrix: {}
@@ -564,7 +572,7 @@ network_params:
   max_request_blob_sidecars_electra: 1152
 
   # The number of validator keys that each CL validator node should get
-  num_validator_keys_per_node: 64
+  num_validator_keys_per_node: 128
 
   # This mnemonic will a) be used to create keystores for all the types of validators that we have and b) be used to generate a CL genesis.ssz that has the children
   # validator keys already preregistered as validators
@@ -575,6 +583,12 @@ network_params:
 
   # How long you want the network to wait before starting up
   genesis_delay: 20
+
+  # Unix timestamp for genesis. If specified (non-zero), this overrides genesis_delay.
+  # When set to 0 (default), the genesis time is automatically calculated based on current time and genesis_delay.
+  # Use this field to set a specific genesis time for the network.
+  # Defaults to 0
+  genesis_time: 0
 
   # The gas limit of the network set at genesis
   # Defaults to 60000000
@@ -782,6 +796,10 @@ network_params:
   # Default to 4096
   min_epochs_for_data_column_sidecars_requests: 4096
 
+  # Minimum number of epochs for block requests
+  # Default to 33024
+  min_epochs_for_block_requests: 33024
+
 # Global parameters for the network
 
 # By default includes
@@ -792,24 +810,26 @@ network_params:
 # - A light beacon chain explorer will be launched
 # - Default: []
 additional_services:
-  - assertoor
-  - broadcaster
-  - tx_fuzz
-  - custom_flood
-  - spamoor
-  - forkmon
-  - blockscout
-  - dora
-  - full_beaconchain_explorer
-  - prometheus
-  - grafana
-  - tempo
-  - blobscan
-  - dugtrio
-  - blutgang
-  - forky
   - apache
+  - assertoor
+  - blobscan
+  - blockscout
+  - blutgang
+  - broadcaster
+  - custom_flood
+  - dora
+  - dugtrio
+  - erpc
+  - forkmon
+  - forky
+  - full_beaconchain_explorer
+  - grafana
+  - mempool_bridge
+  - prometheus
+  - spamoor
+  - tempo
   - tracoor
+  - tx_fuzz
 
 # Configuration place for blockscout explorer - https://github.com/blockscout/blockscout
 blockscout_params:
@@ -924,7 +944,7 @@ assertoor_params:
   # - no more than 2 reorgs per epoch
   run_stability_check: false
 
-  # Check block propöosals
+  # Check block proposals
   # This check monitors the chain and succeeds if:
   # - all client pairs have proposed a block
   run_block_proposal_check: false
@@ -1018,7 +1038,47 @@ docker_cache_params:
   github_prefix: "/gh/"
   google_prefix: "/gcr/"
 
-# Supports three valeus
+
+# Configuration place for mempool bridge (https://github.com/ethpandaops/mempool-bridge)
+mempool_bridge_params:
+  # The image to use for mempool bridge
+  image: ethpandaops/mempool-bridge:latest
+  # The mode for mempool bridge operation
+  # Valid values are "p2p" or "rpc"
+  # Default: "p2p"
+  mode: "p2p"
+  # The source enodes to use for mempool bridge
+  # Example:
+  # P2P mode:
+  # source_enodes:
+  #   - enode://1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef@127.0.0.1:30303
+  #   - enode://1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef@127.0.0.1:30304
+  # RPC mode:
+  # source_enodes:
+  #   - http://127.0.0.1:8545
+  #   - http://127.0.0.1:8546
+  # Default: []
+  source_enodes: []
+
+  # The log level for mempool bridge
+  # Valid values are "error", "warn", "info", "debug", and "trace"
+  # If empty, will use the global_log_level value
+  # Default: "" (uses global_log_level)
+  log_level: ""
+
+  # The number of concurrent goroutines to use when sending transactions to targets
+  # Default: 10
+  send_concurrency: 10
+
+  # The interval in seconds for polling the source for new transactions
+  # Default: "10s"
+  polling_interval: "10s"
+
+  # The retry interval duration for retrying failed operations
+  # Default: "30s"
+  retry_interval: "30s"
+
+# Supports four values
 # Default: "null" - no mev boost, mev builder, mev flood or relays are spun up
 # "mock" - mock-builder & mev-boost are spun up
 # "flashbots" - mev-boost, relays, flooder and builder are all spun up, powered by [flashbots](https://github.com/flashbots)
@@ -1084,14 +1144,16 @@ xatu_sentry_params:
   # Beacon event stream topics to subscribe to
   beacon_subscriptions:
     - attestation
+    - single_attestation
     - block
+    - block_gossip
     - chain_reorg
     - finalized_checkpoint
     - head
     - voluntary_exit
     - contribution_and_proof
     - blob_sidecar
-
+    - data_column_sidecar
 # Apache params
 # Apache public port to port forward to local machine
 # Default to port None, only set if apache additional service is activated
@@ -1120,6 +1182,7 @@ global_node_selectors: {}
 keymanager_enabled: false
 
 # Global flag to enable checkpoint sync across the network
+# Default to false
 checkpoint_sync_enabled: false
 
 # Global flag to set checkpoint sync url
@@ -1152,7 +1215,9 @@ spamoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:5.0.6
+  image: ethpandaops/ethereum-genesis-generator:5.1.0
+  # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
+  extra_env: {}
 
 # Configuration for public ports and NAT exit IP addresses
 port_publisher:
@@ -1318,26 +1383,25 @@ port_publisher:
 participants:
   - el_type: geth
     el_image: ethpandaops/geth:<VERKLE_IMAGE>
-    elExtraParams:
+    el_extra_params:
     - "--override.verkle=<UNIXTIMESTAMP>"
     cl_type: lighthouse
     cl_image: sigp/lighthouse:latest
   - el_type: geth
     el_image: ethpandaops/geth:<VERKLE_IMAGE>
-    elExtraParams:
+    el_extra_params:
     - "--override.verkle=<UNIXTIMESTAMP>"
     cl_type: lighthouse
     cl_image: sigp/lighthouse:latest
   - el_type: geth
     el_image: ethpandaops/geth:<VERKLE_IMAGE>
-    elExtraParams:
+    el_extra_params:
     - "--override.verkle=<UNIXTIMESTAMP>"
     cl_type: lighthouse
     cl_image: sigp/lighthouse:latest
 network_params:
   deneb_fork_epoch: 0
 wait_for_finalization: false
-wait_for_verifications: false
 global_log_level: info
 
 ```
@@ -1506,10 +1570,10 @@ Consensus Layer (CL) nodes - Validator:
 To spin up the network of Ethereum nodes with an external block building network (using Flashbot's `mev-boost` protocol), simply use:
 
 ```
-kurtosis run github.com/ethpandaops/ethereum-package '{"mev_type": "full"}'
+kurtosis run github.com/ethpandaops/ethereum-package '{"mev_type": "flashbots"}'
 ```
 
-Starting your network up with `"mev_type": "full"` will instantiate and connect the following infrastructure to your network:
+Starting your network up with `"mev_type": "flashbots"` will instantiate and connect the following infrastructure to your network:
 
 1. `Flashbot's block builder & CL validator + beacon` - A modified Geth client that builds blocks. The CL validator and beacon clients are lighthouse clients configured to receive payloads from the relay.
 2. `mev-relay-api` - Services that provide APIs for (a) proposers, (b) block builders, (c) data
@@ -1518,7 +1582,7 @@ Starting your network up with `"mev_type": "full"` will instantiate and connect 
 5. `mev-boost` - open-source middleware instantiated for each EL/Cl pair in the network, including the builder
 
 <details>
-    <summary>Caveats when using "mev_type": "full"</summary>
+    <summary>Caveats when using "mev_type": "flashbots"</summary>
 
 * Validators (64 per node by default, so 128 in the example in this guide) will get registered with the relay automatically after the 1st epoch. This registration process is simply a configuration addition to the mev-boost config - which Kurtosis will automatically take care of as part of the set up. This means that the mev-relay infrastructure only becomes aware of the existence of the validators after the 1st epoch.
 * After the 3rd epoch, the mev-relay service will begin to receive execution payloads (eth_sendPayload, which does not contain transaction content) from the mev-builder service (or mock-builder in mock-mev mode).
